@@ -66,6 +66,7 @@ void USART2_baud(uint32_t baud);
 // Configuration UART 1, 2 using default settings
 void USART1_init(void);
 void USART2_init(void);
+void USART6_init(void); 
 
 // USART write & read
 void USART1_write(uint8_t* buffer, uint32_t nBytes);

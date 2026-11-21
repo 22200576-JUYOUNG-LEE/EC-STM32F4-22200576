@@ -717,7 +717,7 @@ int main(void) {
         delay_ms(5);
 
         // 2) Update counter periodically when not paused
-        if (((msTicks - curTicks) > EXTI_TIME_PERIOD) && (pause == 0)) {
+        if (((msTicks - curTicks) > EXTI_TIME_PREIOD) && (pause == 0)) {
             state = (state + 1) % EXTI_NUM_STATE;
             curTicks = msTicks;
         }
@@ -1101,87 +1101,98 @@ uint32_t SysTick_val(void);
 
 ### Header File (`ecSTM32F4v2.h`)
 
+Including this one header includes the whole EC library.
+
 ```c
+// STM built-In Library
 #include "stm32f4xx.h"
 #include "stm32f411xe.h"
 #include "math.h"
+#include <string.h>
+#include <stdio.h>
 
+// EC course Library
 #include "ecPinNames.h"
 #include "ecRCC2.h"
 #include "ecGPIO2.h"
 #include "ecEXTI2.h"
 #include "ecSysTick2.h"
 #include "ecStepper2.h"
+#include "ecUART2.h"
+#include "ecTIM2.h"
+#include "ecPWM2.h"
+#include "ecICAP2.h"
+#include "ecADC2.h"
+#include "ecDHT11.h"
+#include "ecI2C2.h"
 
-#define SW1_PIN          PC_13
-#define LED_PIN          PA_5
+#define BUTTON_PIN              PC_13
+#define LED_PIN                 PA_5
 
-#define SW2_PIN_JK       PA_4
-#define SW1_PIN_JK       PD_2
+#define SW2_PIN_JK              PA_4
+#define SW1_PIN_JK              PD_2
 
-#define EXTI_NUM_STATE   10
-#define EXTI_TIME_PREIOD 1000 // [ms]
+#define LED_PIN_JK              PB_12
 
-static PinName_t pinFND[8]    = {PB_0, PB_1, PB_2, PB_3, PB_4, PB_5, PB_6, PB_7};
-static PinName_t selectFND[4] = {PA_10, PA_11, PC_4, PC_3};
+#define PHOTO_PIN_JK            PA_0
 
-static inline void MCU_JK_init(void) {
-    RCC_PLL_init();
-    SysTick_init();  
-    
-    GPIO_init(SW1_PIN_JK, INPUT);
-    GPIO_pupd(SW1_PIN_JK, PULL_UP);    
+#define EXTI_NUM_STATE          10
+#define EXTI_TIME_PREIOD        1000        // [ms]
 
-    GPIO_init(SW2_PIN_JK, INPUT);
-    GPIO_pupd(SW2_PIN_JK, PULL_UP);
-
-    FND_display_init(pinFND);
-    FND_select_init(selectFND);
-
-    EXTI_init(SW2_PIN_JK, FALL, 10);
-    EXTI_init(SW1_PIN_JK, FALL, 10);
-}
-
-static inline void MCU_init(void) {
-    RCC_PLL_init();
-    SysTick_init();    
-    
-    GPIO_init(PC_13, INPUT);
-    GPIO_pupd(PC_13, PULL_DOWN);    
-    
-    GPIO_init(PA_5, OUTPUT);    
-}
-
-#endif // __EC_STM_H
+static inline void MCU_JK_init(void);
+static inline void MCU_init(void);
 ```
+
+### Pin & Constant Definitions
+
+| Macro | Value | Description |
+|---|---|---|
+| `BUTTON_PIN` | `PC_13` | Nucleo user button (B1) |
+| `LED_PIN` | `PA_5` | Nucleo user LED (LD2) |
+| `SW1_PIN_JK` | `PD_2` | JKIT switch 1 |
+| `SW2_PIN_JK` | `PA_4` | JKIT switch 2 |
+| `LED_PIN_JK` | `PB_12` | JKIT LED |
+| `PHOTO_PIN_JK` | `PA_0` | JKIT photo sensor (digital input) |
+| `EXTI_NUM_STATE` | `10` | Number of counter states for the EXTI example |
+| `EXTI_TIME_PREIOD` | `1000` | Counter update period [ms] for the EXTI example |
+
+- `string.h` and `stdio.h` are included here, so `sprintf()`, `snprintf()`, `strlen()` and `printf()` can be used without another `#include`.
 
 ### Initialization Functions
 
 #### `MCU_init()`
 
-Performs default peripheral initializations for standard STM32 Nucleo-64 board setups:
+Performs default peripheral initializations for the STM32 Nucleo-64 board:
 
-1. Configures PLL system clock to 84 MHz.   
-2. Configures SysTick timer for 1 ms tick timing.   
-3. Configures onboard User Button (`PC_13`) with Pull-Down resistor.   
-4. Configures onboard Green LED (`PA_5`) as Digital Output.   
+1. Configures PLL system clock to 84 MHz.
+2. Configures SysTick timer for 1 ms tick timing.
+3. Initializes `USART1` and `USART2` (9600 baud, RXNE interrupt enabled).
+4. Configures onboard User Button (`PC_13`) as input with pull-up, and EXTI on the falling edge with priority 10.
+5. Configures onboard Green LED (`PA_5`) as output (pull-down, push-pull, medium speed).
 
-```
+```c
 static inline void MCU_init(void);
 ```
+
+- **Note:** USART1, USART2 and the `PC_13` EXTI are enabled, so `USART1_IRQHandler()`, `USART2_IRQHandler()` and `EXTI15_10_IRQHandler()` must be defined when they are used. Otherwise the MCU hangs in `Default_Handler` when data or a button press arrives.
 
 #### `MCU_JK_init()`
 
 Performs default peripheral initializations for the JKIT evaluation board:
 
-1. Configures PLL system clock to 84 MHz and SysTick for 1 ms ticks.   
-2. Initializes push buttons `SW1_PIN_JK` (`PD_2`) and `SW2_PIN_JK` (`PA_4`) as inputs with pull-up resistors.   
-3. Initializes 7-segment display segment pins (`pinFND`) and digit select pins (`selectFND`).   
-4. Configures EXTI interrupt lines on `SW1_PIN_JK` and `SW2_PIN_JK` on falling edge triggers with priority level 10.   
+1. Configures PLL system clock to 84 MHz and SysTick for 1 ms ticks.
+2. Initializes `USART1` and `USART2` (9600 baud, RXNE interrupt enabled).
+3. Initializes push buttons `SW1_PIN_JK` (`PD_2`) and `SW2_PIN_JK` (`PA_4`) as inputs with pull-up resistors.
+4. Initializes the LED `LED_PIN_JK` (`PB_12`) as output (pull-down, push-pull, medium speed).
+5. Initializes the photo sensor `PHOTO_PIN_JK` (`PA_0`) as digital input with pull-up.
+6. Initializes 7-segment display segment pins `{PB_0 ~ PB_7}` and digit select pins `{PA_10, PA_11, PC_4, PC_3}`.
+7. Configures EXTI on `SW1_PIN_JK` and `SW2_PIN_JK` on falling edge with priority 10.
 
-```
+```c
 static inline void MCU_JK_init(void);
 ```
+
+- **Note:** The FND select pin `PA_11` is also the USART6 TX pin, and `PA_0` is set as digital input. Do not use `MCU_JK_init()` in a project that uses USART6 on `PA_11`/`PA_12` or an analog sensor on `PA_0`. Initialize the needed peripherals one by one instead.
 
 
 ## 8 USART (`ecUART2.h` / `ecUART2.c`)
@@ -2115,9 +2126,9 @@ void setup(void) {
     SysTick_init();
 
     // Button (PC_13) EXTI
-    GPIO_init(SW1_PIN, INPUT);
-    GPIO_pupd(SW1_PIN, PULL_DOWN);
-    EXTI_init(SW1_PIN, FALL, 0);
+    GPIO_init(BUTTON_PIN, INPUT);
+    GPIO_pupd(BUTTON_PIN, PULL_DOWN);
+    EXTI_init(BUTTON_PIN, FALL, 0);
 
     // PWM : 20 ms period, 0.5 ms pulse (0°)
     PWM_init(PWM_PIN, 20);
@@ -2147,11 +2158,11 @@ void TIM3_IRQHandler(void) {
 
 // Button: reset angle to 0°
 void EXTI15_10_IRQHandler(void) {
-    if (is_pending_EXTI(SW1_PIN)) {
+    if (is_pending_EXTI(BUTTON_PIN)) {
         angleStep = 0;
         dir = 0;
         PWM_pulsewidth_us(PWM_PIN, 500);
-        clear_pending_EXTI(SW1_PIN);
+        clear_pending_EXTI(BUTTON_PIN);
     }
 }
 ```
@@ -2499,6 +2510,610 @@ void TIM4_IRQHandler(void) {
         distance = (float)(ticks * TICK_US) / 58.0f;   // [cm]
         ovf_cnt = 0;
         clear_CCIF(TIM4, IC_2);
+    }
+}
+```
+
+
+
+## 12 ADC (`ecADC2.h` / `ecADC2.c`)
+
+### Header File (`ecADC2.h`)
+
+```c
+#include <stdint.h>
+#include "stm32f411xe.h"
+#include "ecPinNames.h"
+#include "ecRCC2.h"
+#include "ecGPIO2.h"
+#include "ecTIM2.h"
+
+// Trigger edge for ADC_trigger_init() / JADC_trigger_init()
+#define ADC_RISE        1
+#define ADC_FALL        2
+#define ADC_BOTH        3
+
+// Repetition for ADC_conversion()
+#define ADC_SINGLE      0       // one conversion per trigger
+#define ADC_CONT        1       // keep converting after the first trigger
+
+// Regular group
+void     ADC_init(PinName_t pinName);
+uint32_t ADC_read_poll(void);
+uint32_t ADC_read(void);
+int      ADC_trigger_init(TIM_TypeDef *TIMx, uint32_t msec, uint32_t edge);
+
+// Injected group (JADC)
+void     JADC_init(PinName_t pinName);
+uint32_t JADC_read_poll(void);
+uint32_t JADC_read(uint32_t JDRn);
+int      JADC_trigger_init(TIM_TypeDef *TIMx, uint32_t msec, uint32_t edge);
+
+// Interrupt, SW start, multi-channel configuration
+void ADC_EOC_enable(void);
+void ADC_EOC_disable(void);
+void ADC_start(void);
+void ADC_stop(void);
+void ADC_sequence(PinName_t *seqCHn, uint32_t seqCHnums);
+void ADC_conversion(uint32_t convMode);
+
+uint32_t is_ADC_EOC(void);
+void     clear_ADC_EOC(void);
+uint32_t is_ADC_OVR(void);
+void     clear_ADC_OVR(void);
+
+void JADC_JEOC_enable(void);
+void JADC_JEOC_disable(void);
+void JADC_start(void);
+void JADC_sequence(PinName_t *seqCHn, uint32_t seqCHnums);
+
+uint32_t is_ADC_JEOC(void);
+void     clear_ADC_JEOC(void);
+
+// Internal
+void ADC_pinmap(PinName_t pinName, uint32_t *chN);
+```
+
+### ADC Overview
+
+- ADC1 only. Clock = PCLK2 / 2 = **42 MHz**, resolution **12-bit** (`0` ~ `4095`), right alignment.
+- Sampling time: **84 ADC cycles** (= 2 us at 42 MHz) for every channel.
+- **Regular group**: one result register (`DR`). Each result must be read before the next conversion ends, or it is overwritten (`OVR`).
+- **Injected group (JADC)**: up to 4 channels in one sequence. Each result has its own register (`JDR1` ~ `JDR4`), so all results of one trigger can be read together.
+
+| | Regular group | Injected group (JADC) |
+|---|---|---|
+| Result register | `DR` (one) | `JDR1` ~ `JDR4` |
+| End flag | `EOC` (cleared by reading `DR`) | `JEOC` (cleared by **software only**) |
+| Trigger timer (TRGO) | `TIM2`, `TIM3` | `TIM1`, `TIM2`, `TIM4`, `TIM5` |
+| Interrupt | `EOCIE` | `JEOCIE` |
+
+- Both groups share **one IRQ**: `ADC_IRQn` → `ADC_IRQHandler()`, NVIC priority **2**.
+
+### ADC Pin Map
+
+| Pin | Channel | Pin | Channel |
+|---|---|---|---|
+| `PA_0` (A0) | IN0 | `PB_0` (A3) | IN8 |
+| `PA_1` (A1) | IN1 | `PB_1` | IN9 |
+| `PA_4` (A2) | IN4 | `PC_0` (A5) | IN10 |
+| `PA_5` | IN5 | `PC_1` (A4) | IN11 |
+| `PA_6` | IN6 | `PC_2` | IN12 |
+| `PA_7` | IN7 | `PC_3` | IN13 |
+| | | `PC_4` | IN14 |
+| | | `PC_5` | IN15 |
+
+- Pins not in this table return channel `0` (`PA_0`).
+
+
+
+### 12.1 Regular Group
+
+#### `ADC_init()`
+
+Initializes one analog pin for the regular group. Steps:
+
+1. GPIO: `ANALOG` mode, no pull-up/pull-down.
+2. ADC clock on, prescaler PCLK2 / 2, 12-bit.
+3. Sampling time 84 cycles for this channel.
+4. One-channel sequence (`SCAN = 0`, `L = 0`, `SQ1 = chN`).
+5. `EOCS = 1`: EOC after every conversion (this also enables overrun detection).
+6. Software trigger, single conversion, no interrupt.
+7. ADC on (`ADON = 1`).
+
+```c
+void ADC_init(PinName_t pinName);
+```
+
+- **Parameters:**
+
+  - `pinName`: Analog pin of type `PinName_t` (see ADC Pin Map)
+
+- **Example Code:**
+
+  ```c
+  ADC_init(PB_0);   // ADC1 IN8
+  ```
+
+#### `ADC_read_poll()`
+
+Starts one software-triggered conversion, waits for `EOC`, and returns the result (blocking, about 2.5 us). Use it **without** `ADC_trigger_init()`.
+
+```c
+uint32_t ADC_read_poll(void);
+```
+
+- **Return Value:** 12-bit result (`0` ~ `4095`)
+
+- **Example Code:**
+
+  ```c
+  uint32_t value = ADC_read_poll();
+  ```
+
+#### `ADC_read()`
+
+Returns `DR`. Use it inside `ADC_IRQHandler()` after `is_ADC_EOC()`. Reading `DR` clears `EOC`.
+
+```c
+uint32_t ADC_read(void);
+```
+
+#### `ADC_trigger_init()`
+
+Starts conversions by hardware: the **update event (TRGO)** of `TIMx` every `msec`. Also enables the EOC interrupt.
+
+1. `TIM_init(TIMx, msec)`, `MMS = 010` (update event as TRGO).
+2. `EXTSEL` = TIM2 TRGO (`0110`) or TIM3 TRGO (`1000`), `EXTEN` = edge.
+3. `ADC_EOC_enable()`.
+
+```c
+int ADC_trigger_init(TIM_TypeDef *TIMx, uint32_t msec, uint32_t edge);
+```
+
+- **Parameters:**
+
+  - `TIMx`: `TIM2` or `TIM3` only
+  - `msec`: Trigger period in milliseconds
+  - `edge`: `ADC_RISE`, `ADC_FALL`, `ADC_BOTH`
+
+- **Return Value:** `0` on success, `-1` if `TIMx` cannot trigger the regular group
+
+- **Note:**
+
+  - `ADC_IRQHandler()` must be defined.
+  - The timer is used as the trigger source, so do not use it for a PWM with a different period at the same time.
+
+- **Example Code:**
+
+  ```c
+  ADC_init(PB_0);
+  ADC_trigger_init(TIM3, 1, ADC_RISE);   // conversion every 1 ms
+  ```
+
+
+
+### 12.2 Injected Group (JADC)
+
+#### `JADC_init()`
+
+Initializes one analog pin for the injected group. GPIO, clock and sampling time are the same as `ADC_init()`. The one-channel injected sequence is set with `JL = 0` and the channel in **`JSQ4`** (the injected sequence is right-aligned), so the result is in `JDR1`. Software trigger, no interrupt.
+
+```c
+void JADC_init(PinName_t pinName);
+```
+
+- **Parameters:**
+
+  - `pinName`: Analog pin of type `PinName_t`
+
+- **Note:** For two or more channels, call `JADC_init()` for each pin first (GPIO, sampling time), then `JADC_sequence()`.
+
+- **Example Code:**
+
+  ```c
+  JADC_init(PA_0);
+  JADC_init(PA_1);
+  ```
+
+#### `JADC_sequence()`
+
+Sets a multi-channel injected sequence of 1 ~ 4 channels. The `i`-th channel of the array is converted `i`-th, and its result is stored in `JDR(i+1)`. `ADON` is cleared while `JSQR` is changed and set again at the end.
+
+```c
+void JADC_sequence(PinName_t *seqCHn, uint32_t seqCHnums);
+```
+
+- **Parameters:**
+
+  - `seqCHn`: Array of analog pins, in conversion order
+  - `seqCHnums`: Number of channels `1` ~ `4` (other values are ignored)
+
+- **Example Code:**
+
+  ```c
+  PinName_t seq[2] = {PA_0, PA_1};
+  JADC_sequence(seq, 2);   // PA_0 -> JDR1, PA_1 -> JDR2
+  ```
+
+#### `JADC_trigger_init()`
+
+Starts the injected sequence by the update event (TRGO) of `TIMx` every `msec`. Also enables the JEOC interrupt.
+
+```c
+int JADC_trigger_init(TIM_TypeDef *TIMx, uint32_t msec, uint32_t edge);
+```
+
+- **Parameters:**
+
+  - `TIMx`: `TIM1` (`JEXTSEL = 0001`), `TIM2` (`0011`), `TIM4` (`1001`), `TIM5` (`1011`)
+  - `msec`: Trigger period in milliseconds
+  - `edge`: `ADC_RISE`, `ADC_FALL`, `ADC_BOTH`
+
+- **Return Value:** `0` on success, `-1` if `TIMx` cannot trigger the injected group
+
+- **Note:** No compare channel of `TIMx` is used, but the timer period is set by this function. Choose a timer that is not used for PWM or a timer interrupt (e.g., `TIM5`).
+
+- **Example Code:**
+
+  ```c
+  JADC_trigger_init(TIM5, 125, ADC_RISE);   // sequence every 125 ms
+  ```
+
+#### `JADC_read()`
+
+Returns the result of the `n`-th conversion of the injected sequence.
+
+```c
+uint32_t JADC_read(uint32_t JDRn);
+```
+
+- **Parameters:**
+
+  - `JDRn`: `1` ~ `4` (other values return `0`)
+
+- **Note:** Reading `JDRx` does **not** clear `JEOC`. Call `clear_ADC_JEOC()`.
+
+- **Example Code:**
+
+  ```c
+  uint32_t light = JADC_read(1);
+  uint32_t moist = JADC_read(2);
+  ```
+
+#### `JADC_read_poll()`
+
+Starts one software-triggered injected conversion (`JSWSTART`), waits for `JEOC`, clears it, and returns `JDR1` (blocking).
+
+```c
+uint32_t JADC_read_poll(void);
+```
+
+- **Return Value:** 12-bit result of conversion 1
+
+
+
+### 12.3 Interrupt, Start/Stop, Flags
+
+#### `ADC_EOC_enable()` / `ADC_EOC_disable()`
+
+Enables or disables the EOC interrupt (`EOCIE`) and `ADC_IRQn` (priority 2). `ADC_EOC_enable()` clears `SR` first, so an old flag does not cause an immediate interrupt.
+
+```c
+void ADC_EOC_enable(void);
+void ADC_EOC_disable(void);
+```
+
+#### `JADC_JEOC_enable()` / `JADC_JEOC_disable()`
+
+Enables or disables the JEOC interrupt (`JEOCIE`). `ADC_IRQn` is shared, so `JADC_JEOC_disable()` disables the NVIC line only if `EOCIE` is also off.
+
+```c
+void JADC_JEOC_enable(void);
+void JADC_JEOC_disable(void);
+```
+
+#### `ADC_start()` / `ADC_stop()`
+
+`ADC_start()` clears `OVR`, sets `ADON` and starts a regular conversion (`SWSTART`). `ADC_stop()` clears `ADON`, so triggers no longer start conversions.
+
+```c
+void ADC_start(void);
+void ADC_stop(void);
+```
+
+#### `JADC_start()`
+
+Sets `ADON` and starts the injected group by software (`JSWSTART`). Not needed with `JADC_trigger_init()`. Use it to resume after `ADC_stop()`.
+
+```c
+void JADC_start(void);
+```
+
+#### `ADC_sequence()`
+
+Sets a multi-channel regular sequence (`SQR1` ~ `SQR3`, `L`) and `SCAN` mode. The results come out one by one in `DR`, so each one must be read in `ADC_IRQHandler()` before the next conversion ends.
+
+```c
+void ADC_sequence(PinName_t *seqCHn, uint32_t seqCHnums);
+```
+
+#### `ADC_conversion()`
+
+Selects single (`ADC_SINGLE`) or continuous (`ADC_CONT`) conversion of the regular group (`CONT` bit). The injected group cannot convert continuously.
+
+```c
+void ADC_conversion(uint32_t convMode);
+```
+
+#### `is_ADC_EOC()` / `clear_ADC_EOC()`
+
+Checks / clears the regular end-of-conversion flag.
+
+```c
+uint32_t is_ADC_EOC(void);
+void     clear_ADC_EOC(void);
+```
+
+#### `is_ADC_OVR()` / `clear_ADC_OVR()`
+
+Checks / clears the overrun flag. `OVR` is set when a regular conversion ends before the previous `DR` was read. While `OVR` is set, the ADC does not convert, so it must be cleared.
+
+```c
+uint32_t is_ADC_OVR(void);
+void     clear_ADC_OVR(void);
+```
+
+#### `is_ADC_JEOC()` / `clear_ADC_JEOC()`
+
+Checks / clears the injected end-of-conversion flag. `JEOC` is set after **all** channels of the injected sequence are converted.
+
+```c
+uint32_t is_ADC_JEOC(void);
+void     clear_ADC_JEOC(void);
+```
+
+#### `ADC_pinmap()`
+
+Returns the ADC1 channel number of the pin (see ADC Pin Map).
+
+```c
+void ADC_pinmap(PinName_t pinName, uint32_t *chN);
+```
+
+
+
+#### Complete Example Code (Regular Group, Timer Trigger)
+
+Reads `PB_0` every 1 ms (TIM3 TRGO) and prints the value every 500 ms.
+
+```c
+#include "ecSTM32F4v2.h"
+#include "ecADC2.h"
+
+volatile uint32_t value = 0;
+
+void setup(void) {
+    RCC_PLL_init();                         // 84 MHz
+    SysTick_init();
+    USART2_init();
+
+    ADC_init(PB_0);                         // IN8
+    ADC_trigger_init(TIM3, 1, ADC_RISE);    // 1 ms, EOC interrupt on
+}
+
+int main(void) {
+    setup();
+    while (1) {
+        printf("ADC = %d\r\n", value);
+        delay_ms(500);
+    }
+}
+
+void ADC_IRQHandler(void) {
+    if (is_ADC_OVR()) clear_ADC_OVR();      // recover from overrun
+    if (is_ADC_EOC()) {
+        value = ADC_read();                 // reading DR clears EOC
+    }
+}
+```
+
+#### Complete Example Code (Injected Group, Two Channels)
+
+Converts `PA_0` and `PA_1` every 125 ms (TIM5 TRGO) and keeps a moving average of each.
+
+```c
+#include "ecSTM32F4v2.h"
+#include "ecADC2.h"
+
+volatile uint32_t light = 0, moist = 0;
+
+void setup(void) {
+    RCC_PLL_init();
+    SysTick_init();
+    USART2_init();
+
+    JADC_init(PA_0);
+    JADC_init(PA_1);
+    PinName_t seq[2] = {PA_0, PA_1};
+    JADC_sequence(seq, 2);                      // PA_0 -> JDR1, PA_1 -> JDR2
+    JADC_trigger_init(TIM5, 125, ADC_RISE);     // 125 ms, JEOC interrupt on
+}
+
+int main(void) {
+    setup();
+    while (1) {
+        printf("light = %d, moist = %d\r\n", light, moist);
+        delay_ms(500);
+    }
+}
+
+void ADC_IRQHandler(void) {
+    if (is_ADC_JEOC()) {                        // both channels done
+        light = (light * 7 + JADC_read(1)) / 8; // moving average (1/8)
+        moist = (moist * 7 + JADC_read(2)) / 8;
+        clear_ADC_JEOC();                       // software clear only
+    }
+}
+```
+
+
+
+## 13 DHT11 Temperature / Humidity Sensor (`ecDHT11.h` / `ecDHT11.c`)
+
+### Header File (`ecDHT11.h`)
+
+```c
+#include "stm32f411xe.h"
+#include "ecGPIO2.h"
+#include "ecRCC2.h"
+#include "ecSysTick2.h"
+
+// Return codes of DHT11_read()
+#define DHT11_OK             0
+#define DHT11_ERR_TOOSOON   -1      // called again before DHT11_MIN_PERIOD_MS
+#define DHT11_ERR_NO_REPLY  -2      // the sensor never answered the start pulse
+#define DHT11_ERR_TIMEOUT   -3      // a bit edge did not arrive in time
+#define DHT11_ERR_CHECKSUM  -4      // 40 bits arrived but the checksum is wrong
+
+#define DHT11_MIN_PERIOD_MS 2000    // datasheet minimum between two reads
+
+void DHT11_init(PinName_t pinName);
+int  DHT11_read(void);
+int  DHT11_temperature(void);       // degC
+int  DHT11_humidity(void);          // %RH
+```
+
+### DHT11 Overview
+
+- Single-wire, open-drain data line. Needs a pull-up resistor (the breakout module usually has one). Any plain GPIO pin can be used.
+- One transaction is about **22 ms**:
+
+| Phase | Time | Interrupts |
+|---|---|---|
+| 1. Start pulse: MCU holds the line LOW (`delay_ms`) | 20 ms (min 18 ms) | **enabled** |
+| 2. Sensor response: 80 us LOW + 80 us HIGH | ~0.16 ms | disabled |
+| 3. 40 data bits (MSB first): 50 us LOW + 27 us HIGH (`0`) / 70 us HIGH (`1`) | ~4 ~ 5 ms | disabled |
+
+- Bit decoding: the line is sampled **40 us** after each rising edge. HIGH → `1`, LOW → `0`.
+- Data: `[0]` humidity, `[1]` humidity decimal (always 0), `[2]` temperature, `[3]` temperature decimal (always 0), `[4]` checksum = low byte of `[0]+[1]+[2]+[3]`.
+- Microsecond timing reads `SysTick->VAL` directly, because `msTicks` does not count while interrupts are disabled. `SysTick_init()` must be called first.
+
+
+
+### 13.1 DHT11 Functions
+
+#### `DHT11_init()`
+
+Sets the data pin as input with pull-up (idle HIGH) and resets the read history.
+
+```c
+void DHT11_init(PinName_t pinName);
+```
+
+- **Parameters:**
+
+  - `pinName`: Data pin of type `PinName_t`
+
+- **Example Code:**
+
+  ```c
+  DHT11_init(PA_6);
+  ```
+
+#### `DHT11_read()`
+
+Runs one 40-bit transaction and updates the stored temperature and humidity if the data is valid. Steps:
+
+1. If less than 2 s since the last read → return `DHT11_ERR_TOOSOON` (no transaction).
+2. Output LOW for 20 ms (`delay_ms`).
+3. Save `PRIMASK`, disable interrupts, switch the pin to input with pull-up.
+4. Wait for the response (LOW → HIGH → LOW). No edge within 200 us → `DHT11_ERR_NO_REPLY`.
+5. Read 40 bits. An edge missing for 200 us → `DHT11_ERR_TIMEOUT`.
+6. Restore `PRIMASK`, save the read time.
+7. Check the checksum → `DHT11_ERR_CHECKSUM` or `DHT11_OK`.
+
+```c
+int DHT11_read(void);
+```
+
+- **Return Value:** `DHT11_OK` (`0`) or a negative error code
+
+| Return | Meaning | Stored values |
+|---|---|---|
+| `DHT11_OK` | valid data | updated |
+| `DHT11_ERR_TOOSOON` | called within 2 s, not read | unchanged |
+| `DHT11_ERR_NO_REPLY` | no answer (wiring, power, pin) | unchanged |
+| `DHT11_ERR_TIMEOUT` | bit edge missing (noise, interrupted timing) | unchanged |
+| `DHT11_ERR_CHECKSUM` | 40 bits read but checksum wrong | unchanged |
+
+- **Note:**
+
+  - **Blocking for about 25 ms**, about 5 ms of it with interrupts disabled. Call it from `main`, **not** from an interrupt handler (`delay_ms()` needs the SysTick interrupt).
+  - A failed read also counts as a read for the 2 s rule.
+  - Calling every 2 s exactly can fall on the boundary and return `TOOSOON`. Use a period with margin (e.g., 3 s).
+
+- **Example Code:**
+
+  ```c
+  int r = DHT11_read();
+  if (r == DHT11_OK) printf("T=%d H=%d\r\n", DHT11_temperature(), DHT11_humidity());
+  else if (r != DHT11_ERR_TOOSOON) printf("DHT11 error %d\r\n", r);
+  ```
+
+#### `DHT11_temperature()` / `DHT11_humidity()`
+
+Return the values of the **last successful** read. A failed read leaves them unchanged. Both are `0` before the first successful read.
+
+```c
+int DHT11_temperature(void);   // degC
+int DHT11_humidity(void);      // %RH
+```
+
+
+
+#### Complete Example Code (DHT11 every 3 s, Timer Flag)
+
+A 500 ms TIM1 interrupt sets a flag every 6 ticks (3 s), and the main loop reads the sensor.
+
+```c
+#include "ecSTM32F4v2.h"
+#include "ecTIM2.h"
+#include "ecDHT11.h"
+
+#define DHT_PIN PA_6
+
+volatile uint32_t tick = 0;
+volatile int dhtFlag = 0;
+
+void setup(void) {
+    RCC_PLL_init();                 // 84 MHz
+    SysTick_init();                 // needed for delay_ms and us timing
+    USART2_init();
+
+    DHT11_init(DHT_PIN);
+    TIM_UI_init(TIM1, 500);         // 500 ms
+}
+
+int main(void) {
+    setup();
+    while (1) {
+        if (dhtFlag) {
+            dhtFlag = 0;
+            int r = DHT11_read();   // ~25 ms blocking, in main
+            if (r == DHT11_OK)
+                printf("T=%d C, H=%d %%\r\n", DHT11_temperature(), DHT11_humidity());
+            else if (r != DHT11_ERR_TOOSOON)
+                printf("DHT11 invalid (err %d)\r\n", r);
+        }
+    }
+}
+
+void TIM1_UP_TIM10_IRQHandler(void) {
+    if (is_UIF(TIM1)) {
+        tick++;
+        if (tick % 6 == 0) dhtFlag = 1;   // every 3 s
+        clear_UIF(TIM1);
     }
 }
 ```

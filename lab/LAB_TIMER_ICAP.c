@@ -22,7 +22,7 @@ Description      : LAB - Timer Input Capture Ultrasonic Distance Sensor (HC-SR04
 #define PWM_PIN     PA_6        // TIM3_CH1 : test signal (jumper PA_6 -> PB_6)
 #define LED_PIN 	PA_5
 
-uint32_t pwm_period_ms=50;
+uint32_t pwm_period_ms=100;
 uint32_t pwm_pulsewidth_us = 10;
 
 uint32_t uTick=10;
@@ -45,6 +45,7 @@ void setup(void){
 
     // PWM: Test signal of period_ms of 50% duty 
     PWM_init(PWM_PIN, pwm_period_ms);
+
     PWM_pulsewidth_us(PWM_PIN, pwm_pulsewidth_us);
     // PWM_duty(PWM_PIN, 0.5f);
 
@@ -58,7 +59,7 @@ void setup(void){
 
 int main(void){
     setup();
-    printf("LAB_TIMER_ICAP : jumper PA_6 -> PB_6, pwm period = %lu [msec], pwm pulsewidth = %lu usec\r\n", pwm_period_ms, pwm_pulsewidth_us);
+    printf("LAB_TIMER_ICAP : pwm period = %lu [msec], pwm pulsewidth = %lu usec\r\n", pwm_period_ms, pwm_pulsewidth_us);
 
     while(1){
         distance = (float)timeInterval / 58.0;

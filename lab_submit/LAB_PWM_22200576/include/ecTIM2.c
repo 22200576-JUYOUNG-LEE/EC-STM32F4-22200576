@@ -81,9 +81,8 @@ void clear_UIF(TIM_TypeDef *TIMx){
 /* Timer Counter Initialization                              */
 ////////////////////////////////////////////////////////////////
 
-
 // Timer Counter Initialization
-// Default : f_cnt =  10kHz, msec= 1 to 6,553 msec 
+// f_cnt is auto-selected in TIM_period() : msec = 1 to 6,553 msec
 void TIM_init(TIM_TypeDef* TIMx, uint32_t msec){ 
 // 1. Enable Timer CLOCK
 	TIM_clock_enable(TIMx);
@@ -124,20 +123,26 @@ void TIM_init_us(TIM_TypeDef* TIMx, uint32_t usec){
 }
 
 
-// Limits    : 16-bit ARR -> f_cnt =  10kHz, msec= 1 to 6,553 msec (ARR < 0xFFFF)
+// Counter clock is selected automatically so that ARR fits in 16 bits
+//   msec    1 ~   65  -> f_cnt = 1 MHz   (tick =   1 us)
+//   msec   66 ~  655  -> f_cnt = 100 kHz (tick =  10 us)
+//   msec  656 ~ 6553  -> f_cnt = 10 kHz  (tick = 100 us)
 void TIM_period(TIM_TypeDef* TIMx, uint32_t msec){
 
-	uint32_t Sys_CLK = EC_SYSCLK;					// 84MHz (PLL) or 16MHz (HSI)
+	uint32_t Sys_CLK = EC_SYSCLK;				// 84MHz (PLL) or 16MHz (HSI)
+	uint32_t f_cnt;
 
-	// Counter Frequency (f_cnt) 
-	uint32_t f_cnt   =  10000UL;					// 16-bit CNT: f_cnt=10kHz (default)
-	
-	// Prescaler Value
-	uint32_t PSCval = Sys_CLK / f_cnt;				// 84MHz -> 10 kHz (PSC=8400)
-	TIMx->PSC = PSCval - 1;
+	// 1) Select counter frequency (finest tick that still fits 16-bit ARR)
+	if      (msec <= 65)   f_cnt = 1000000UL;	// 84MHz -> 1 MHz   (PSC = 84)
+	else if (msec <= 655)  f_cnt =  100000UL;	// 84MHz -> 100 kHz (PSC = 840)
+	else                   f_cnt =   10000UL;	// 84MHz -> 10 kHz  (PSC = 8400)
 
-	// Reload Value (ARR) for msec unit
-	uint32_t ARRval = (f_cnt / 1000UL) * msec;		// Reload values needed for msec 	
+	// 2) Range guard : 16-bit ARR (max 65536 counts)
+	uint32_t ARRval = (f_cnt / 1000UL) * msec;
+	if (ARRval > 65536UL) ARRval = 65536UL;		// clamp at 6,553 ms
+
+	// 3) Prescaler and auto-reload
+	TIMx->PSC = Sys_CLK / f_cnt - 1;
 	TIMx->ARR = ARRval - 1;
 }
 

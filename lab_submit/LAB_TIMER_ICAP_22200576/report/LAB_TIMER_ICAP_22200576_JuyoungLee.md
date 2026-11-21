@@ -62,7 +62,7 @@ The program needs to
 | ------------ | --------------------------------------------------- | ------------------------------------------------------------ |
 | PLL (84MHz)  | PA6 (TIM3\_CH1)                                     | PB6 (TIM4\_CH1)                                              |
 |              | <p>AF, Push-Pull,<br>No Pull-up Pull-down, Fast</p> | AF, No Pull-up Pull-down                                     |
-|              | <p>PWM period: 50msec<br>pulse width: 10usec</p>    | <p>Counter Clock : 0.1MHz (10us)<br>CH1 -> TI1 -> IC1 (rising edge)<br>CH1 ->TI1 -> IC2 (falling edge)</p> |
+|              | <p>PWM period: 100msec<br>pulse width: 10usec</p>   | <p>Counter Clock : 0.1MHz (10us)<br>CH1 -> TI1 -> IC1 (rising edge)<br>CH1 ->TI1 -> IC2 (falling edge)</p> |
 
 ### Circuit Diagram 
 
@@ -119,7 +119,13 @@ The program needs to
 
 3. Limitation at short distance (10 mm)
 
-   > The sensor could not measure the 10 mm (1 cm) target correctly. As the object approached the sensor, the reading did not go below about **3.1 cm (18 counts = 180 µs)**, even when the actual distance was 1 cm. This is because 10 mm is below the sensor’s minimum range. The datasheet specifies 2 cm, and in practice the limit was about 3 cm. There are three reasons:
+> The 10 mm (1 cm) target could not be measured. The reading did not go below about **3.1 cm (18 counts = 180 µs)**, because 10 mm is below the sensor's minimum range (2 cm in the datasheet, about 3 cm in practice). The timer resolution was not the cause (1 tick = 10 µs ≈ 0.17 cm). This is a physical limit of the HC-SR04.
+
+3. Trigger pulse lost by the 10 kHz PWM counter clock
+
+> With a 100 ms trigger period, the readings were meaningless (e.g., `2978 cm`). TIM3 showed `PSC=8399, ARR=999`, so the PWM counter ran at 10 kHz (1 tick = 100 µs). A 10 µs pulse is only 0.1 tick, and it was truncated to 0 (CCR1 = 0). As a result, **no trigger pulse was generated**.
+>
+> For a 16-bit timer, a faster counter clock gives a finer pulse but a shorter maximum period (1 MHz: ≤ 65 ms, 100 kHz: ≤ 655 ms, 10 kHz: ≤ 6553 ms). `TIM_period()` was therefore modified to **select the finest counter clock that still fits the period in 16-bit ARR**. With this change, the 10 µs pulse is generated correctly, and longer timers in other labs still work. `PWM_pulsewidth_us()` computes f_cnt from the actual PSC, so it needed no change.
 
 ### Code
 
@@ -157,79 +163,81 @@ c
 ```c
 #include "ecSTM32F4v2.h"
 
-#define ICAP_PIN    PB_6        // TIM4_CH1 : echo input (input capture)
-#define PWM_PIN     PA_6        // TIM3_CH1 : trigger output (PWM)
-#define LED_PIN     PA_5        // LD2 : heartbeat LED
+#define ICAP_PIN    PB_6        // TIM4_CH1 : capture input
+#define PWM_PIN     PA_6        // TIM3_CH1 : test signal (jumper PA_6 -> PB_6)
+#define LED_PIN 	PA_5
 
-uint32_t pwm_period_ms     = 50;    // trigger period  [ms]
-uint32_t pwm_pulsewidth_us = 10;    // trigger pulse   [us]
+uint32_t pwm_period_ms=100;
+uint32_t pwm_pulsewidth_us = 10;
 
-uint32_t uTick     = 10;            // ICAP counter tick [us] (0.1 MHz)
-uint32_t timer_arr = 65536;         // ticks per counter wrap (ARR+1)
+uint32_t uTick=10;
+uint32_t timer_arr  = 65536;    // ticks per counter wrap (ARR+1)
 
-volatile uint32_t ovf_cnt      = 0; // number of counter overflows during the echo pulse
-volatile uint32_t cap_prev     = 0; // CCR at rising edge  (IC1)
-volatile uint32_t cap_curr     = 0; // CCR at falling edge (IC2)
-volatile uint32_t counts       = 0; // echo pulse width [ticks]
-volatile float    timeInterval = 0; // echo pulse width [us]
-volatile float    distance     = 0; // measured distance [cm]
+volatile uint32_t ovf_cnt       = 0;        //counts overflows
+volatile uint32_t cap_prev      = 0;        // CCR of the previous rising edge
+volatile uint32_t cap_curr      = 0;        // CCR of the current rising edge
+volatile uint32_t counts        = 0;        // [pulses]
+volatile float timeInterval     = 0;        // [usec]
+volatile uint8_t  _started      = 0;   
+volatile float distance         = 0;
 
 void setup(void){
-    RCC_PLL_init();                         // System clock = 84 MHz (PLL)
-    SysTick_init();                         // for delay_ms()
-    GPIO_init(LED_PIN, OUTPUT);
-    USART_init(USART2, PA_2, PA_3, 9600);   // printf -> Tera Term
+    RCC_PLL_init();
+    SysTick_init();
+    GPIO_init(LED_PIN,OUTPUT);
+    //USART2_init();                    
+    USART_init(USART2, PA_2, PA_3, 9600);
 
-    // Trigger : 10 us HIGH pulse every 50 ms on PA6 (TIM3_CH1)
+    // PWM: Test signal of period_ms of 50% duty 
     PWM_init(PWM_PIN, pwm_period_ms);
+
     PWM_pulsewidth_us(PWM_PIN, pwm_pulsewidth_us);
+    // PWM_duty(PWM_PIN, 0.5f);
 
-    // Echo : input capture on PB6 (TIM4_CH1)
-    ICAP_init(ICAP_PIN, IC_RISE);               // TI1 -> IC1, rising edge
-    ICAP_ICn_init(ICAP_PIN, IC_FALL, IC_2);     // TI1 -> IC2, falling edge
-    ICAP_tick(ICAP_PIN, uTick);                 // counter tick = 10 us
+    // Input capture  rising edge TIn=ICn, tick = uTick usec    
+    ICAP_init(ICAP_PIN, IC_RISE);
+    ICAP_ICn_init(ICAP_PIN, IC_FALL, IC_2);     //TI1 -> IC2, falling
+    ICAP_tick(ICAP_PIN, uTick);         
 
-    timer_arr = TIM4->ARR + 1;                  // ticks per overflow
+    timer_arr=TIM4->ARR + 1;
 }
 
 int main(void){
     setup();
-    printf("LAB_TIMER_ICAP : HC-SR04, trigger period = %lu ms, pulse width = %lu us\r\n",
-           pwm_period_ms, pwm_pulsewidth_us);
+    printf("LAB_TIMER_ICAP : pwm period = %lu [msec], pwm pulsewidth = %lu usec\r\n", pwm_period_ms, pwm_pulsewidth_us);
 
     while(1){
-        distance = timeInterval / 58.0f;        // [us] -> [cm]
-        printf("counts %lu, echo = %.2f ms, distance = %.2f cm\r\n",
-               counts, timeInterval / 1000.0f, distance);
-        led_toggle(LED_PIN);                    // heartbeat
+        distance = (float)timeInterval / 58.0;
+        printf("counts %lu, timeInterval = (%.2f msec), distance = (%.2f cm)\r\n", counts, timeInterval/1000, distance);        
+        led_toggle(LED_PIN);
         delay_ms(2000);
     }
 }
 
+
 void TIM4_IRQHandler(void){
-    // 1) Counter overflow : count wraps that occur during the echo pulse
+    // Counter overflow 
     if(is_UIF(TIM4)){
         ovf_cnt++;
         clear_UIF(TIM4);
     }
 
-    // 2) Rising edge (IC1) : start of the echo pulse
-    if(is_CCIF(TIM4, IC_1)){
-        cap_prev = ICAP_read(ICAP_PIN, IC_1);   // start time [ticks]
-        ovf_cnt  = 0;                           // start counting overflows from here
-        clear_CCIF(TIM4, IC_1);
+    // Rising edge captured on IC1
+    if(is_CCIF(TIM4, IC_1)){                    // IC1 : rising edge, SAME pin (TI1)
+        cap_prev = ICAP_read(ICAP_PIN, IC_1);
+        clear_CCIF(TIM4,IC_1);                                
     }
+    // Falling edge captured on IC2
+    if(is_CCIF(TIM4, IC_2)){                // IC2 : falling edge, SAME pin (TI1)       
+        cap_curr = ICAP_read(ICAP_PIN, IC_2);
 
-    // 3) Falling edge (IC2) : end of the echo pulse
-    if(is_CCIF(TIM4, IC_2)){
-        cap_curr = ICAP_read(ICAP_PIN, IC_2);   // end time [ticks]
+        // Ticks between the two edges, then scaled to usec.        
+        counts = (cap_curr-cap_prev) + (ovf_cnt*timer_arr);
+        timeInterval=counts*uTick;
 
-        // pulse width = (end - start) + overflows * (ARR+1)
-        counts       = (cap_curr - cap_prev) + (ovf_cnt * timer_arr);
-        timeInterval = counts * uTick;          // [ticks] -> [us]
-
+        ovf_cnt    = 0; 
         clear_CCIF(TIM4, IC_2);
-    }
+    }   
 }
 ```
 

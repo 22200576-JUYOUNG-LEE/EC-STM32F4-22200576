@@ -161,7 +161,9 @@ void USART1_baud(uint32_t baud){
 void USART2_baud(uint32_t baud){
 	USART_baud(USART2, baud);
 }
-
+void USART6_baud(uint32_t baud){
+	USART_baud(USART6, baud);
+}
 
 /*================ Configuration for each USART ================*/
 void USART1_init(void){
@@ -349,6 +351,95 @@ void USART2_init(void){
 	NVIC_EnableIRQ(USART_IRQ);
 }
 
+void USART6_init(void){
+// ********************** USART 2 ***************************
+// PA11 = USART2_TX
+// PA12 = USART2_RX
+// Alternate function(AF7), High Speed, Push pull, Pull up
+// **********************************************************
+// USART_init(USART6, PA_11, PA_12, 9600);
+
+////////////////////////////////////////////
+//  for USART2  ONLY
+////////////////////////////////////////////
+  USART_TypeDef *USARTx= USART6;
+
+//1. GPIO Pin for TX and RX
+// Default : PA_2 = USART2_TX, PA_3 = USART2_RX
+	PinName_t pin_GPIO_TX  =PA_11;
+	PinName_t pin_GPIO_RX  =PA_12;
+
+	GPIO_TypeDef *GPIO_TX;
+	unsigned int pinTX;
+	ecPinmap(pin_GPIO_TX, &GPIO_TX, &pinTX);
+	GPIO_TypeDef *GPIO_RX;
+	unsigned int pinRX;
+	ecPinmap(pin_GPIO_RX, &GPIO_RX, &pinRX);
+
+	// Alternate Function, Push-Pull, No Pull-up/down, High speed
+	GPIO_init(pin_GPIO_TX, AF);
+	GPIO_otype(pin_GPIO_TX, PUSH_PULL);
+	GPIO_pupd(pin_GPIO_TX, NO_PUPD);
+	GPIO_ospeed(pin_GPIO_TX, SPEED_HIGH);
+
+	GPIO_init(pin_GPIO_RX, AF);
+	GPIO_otype(pin_GPIO_RX, PUSH_PULL);
+	GPIO_pupd(pin_GPIO_RX, NO_PUPD);
+	GPIO_ospeed(pin_GPIO_RX, SPEED_HIGH);
+
+ 	// Set Alternate Function Register for USARTx
+	//   AF7 - USART1, USART2
+	//   AF8 - USART6
+	uint32_t AF_num = (USARTx == USART6) ? 8 : 7;
+	if (pinTX < 8) 	{ GPIO_TX->AFR[0] &= ~(0xFUL << (4*pinTX));     GPIO_TX->AFR[0] |= AF_num << (4*pinTX); }
+	else 			{ GPIO_TX->AFR[1] &= ~(0xFUL << (4*(pinTX-8))); GPIO_TX->AFR[1] |= AF_num << (4*(pinTX-8)); }
+	if (pinRX < 8) 	{ GPIO_RX->AFR[0] &= ~(0xFUL << (4*pinRX));     GPIO_RX->AFR[0] |= AF_num << (4*pinRX); }
+	else           	{ GPIO_RX->AFR[1] &= ~(0xFUL << (4*(pinRX-8))); GPIO_RX->AFR[1] |= AF_num << (4*(pinRX-8)); }
+
+
+//2. USARTx (x=2,1,6) configuration
+  // Enable USART peripheral clock
+  	//      USART2   = APB1
+  	//      USART1,6 = APB2
+	USART_clock_enable(USARTx);
+
+  // Disable USARTx.
+	USARTx->CR1 &= ~USART_CR1_UE;			// disable while configuring
+
+  // No Parity / 8-bit word length / Oversampling x16
+	USARTx->CR1 &= ~USART_CR1_M;			// 8 data bits
+	USARTx->CR1 &= ~USART_CR1_PCE;			// no parity
+	USARTx->CR1 &= ~USART_CR1_OVER8;		// oversampling by 16
+	USARTx->CR2 &= ~USART_CR2_STOP;			// 1 stop bit
+
+  // BAUD RATE (Default: 9600)
+  //    Baud rate : BRR[15:4]=mantissa, BRR[3:0]=fraction (1/16 steps)
+  //    USARTDIV = f_APB1 / (16 x baud)
+  //    USART_baud(USARTx, 9600);
+  uint32_t baud=  9600;				// Default baud rate for USART2
+  float fCK      = (float)EC_SYSCLK;		// APB1 : 84MHz PLL -> 42MHz
+  float USARTDIV = fCK / 16 / baud;
+  uint32_t MNT   = (uint32_t)USARTDIV;
+  uint32_t FRC   = round((USARTDIV - MNT) * 16);
+	if (FRC > 15) { MNT += 1; FRC = 0; }		// carry into the mantissa
+	USARTx->BRR = (MNT << 4) | FRC;
+
+  // Enable TX, RX
+	USARTx->CR1 |= (USART_CR1_TE | USART_CR1_RE);	// transmitter + receiver
+  // Enable USART
+  	USARTx->CR1 |= USART_CR1_UE;
+
+// 3. RX interrupt (data ready to be read)
+  // Enable RXNE interrupt
+	USARTx->CR1 |= USART_CR1_RXNEIE;
+  // USART2 IRQ
+	uint32_t USART_IRQ = USART2_IRQn;
+	if (USARTx == USART6){
+		USART_IRQ = USART6_IRQn;
+	}
+	NVIC_SetPriority(USART_IRQ, 1);
+	NVIC_EnableIRQ(USART_IRQ);
+}
 
 
 void USART1_write(uint8_t* buffer, uint32_t nBytes){
@@ -357,11 +448,18 @@ void USART1_write(uint8_t* buffer, uint32_t nBytes){
 void USART2_write(uint8_t* buffer, uint32_t nBytes){
 	USART_write(USART2, buffer, nBytes);
 }
+void USART6_write(uint8_t* buffer, uint32_t nBytes){
+	USART_write(USART6, buffer, nBytes);
+}
+
 uint8_t USART1_read(void){
 	return USART_read(USART1);
 }
 uint8_t USART2_read(void){
 	return USART_read(USART2);
+}
+uint8_t USART6_read(void){
+	return USART_read(USART6);
 }
 
 uint32_t is_USART1_RXNE(void){
@@ -369,6 +467,9 @@ uint32_t is_USART1_RXNE(void){
 }
 uint32_t is_USART2_RXNE(void){
 	return is_USART_RXNE(USART2);
+}
+uint32_t is_USART6_RXNE(void){
+	return is_USART_RXNE(USART6);
 }
 
 

@@ -17,6 +17,7 @@ Description      : STM32 F411 Library
 #include "stm32f411xe.h"
 #include "math.h"
 #include <string.h>
+#include <stdio.h>
 
 // EC course Library
 #include "ecPinNames.h"
@@ -29,9 +30,12 @@ Description      : STM32 F411 Library
 #include "ecTIM2.h"
 #include "ecPWM2.h"
 #include "ecICAP2.h"
-// #include "ecADC2.h"
+#include "ecADC2.h"
+#include "ecDHT11.h"
+#include "ecI2C2.h"
 
-#define BUTTON_PIN                 PC_13
+
+#define BUTTON_PIN              PC_13
 #define LED_PIN                 PA_5
 
 #define SW2_PIN_JK              PA_4
