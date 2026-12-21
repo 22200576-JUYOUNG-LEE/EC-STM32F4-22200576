@@ -9,17 +9,17 @@ Description      : GPIO Library. Distributed to Students for LAB_GPIO
 /----------------------------------------------------------------*/
 #include "ecGPIO2.h"
 
+void GPIO_init_all(PinName_t pinName, uint32_t mode, uint32_t speed, uint32_t type, uint32_t pupd){
+	GPIO_init(pinName, mode);
+	GPIO_ospeed(pinName, speed);
+	GPIO_otype(pinName, type);
+	GPIO_pupd(pinName, pupd);
+}
+
 void GPIO_init(PinName_t pinName, uint32_t mode){     
 	GPIO_TypeDef * Port;
 	unsigned int pin;
 	ecPinmap(pinName, &Port, &pin);
-	 
-	// if      (Port == GPIOA)		RCC_GPIOA_enable();
-	// else if (Port == GPIOB)     RCC_GPIOB_enable();
-	// else if (Port == GPIOC)     RCC_GPIOC_enable();
-	// else if (Port == GPIOD)     RCC_GPIOD_enable();
-	// else if (Port == GPIOE)     RCC_GPIOE_enable();
-	// else if (Port == GPIOH)     RCC_GPIOH_enable();
 
 	uint32_t GPIO_port = 0;
 	if      (Port == GPIOA)		GPIO_port = 0;

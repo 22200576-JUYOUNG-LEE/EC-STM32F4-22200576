@@ -51,7 +51,8 @@ typedef enum {
 #ifdef __cplusplus
  extern "C" {
 #endif /* __cplusplus */
-	 
+
+void GPIO_init_all  (PinName_t pinName, uint32_t mode, uint32_t speed, uint32_t type, uint32_t pupd);
 void GPIO_init      (PinName_t pinName, uint32_t mode);     
 void GPIO_mode      (PinName_t pinName, uint32_t mode);
 void GPIO_ospeed    (PinName_t pinName, uint32_t speed);

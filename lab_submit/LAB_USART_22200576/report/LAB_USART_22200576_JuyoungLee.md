@@ -8,6 +8,23 @@
 
 **Demo Video:** [[EC 26-2\] LAB(UART)](https://www.youtube.com/watch?v=oKHxA4iDR5U)
 
+
+
+R = 149
+IR = 148
+IR = 150
+IR = 150
+IR = 151
+IR = 148
+IR = 182
+IR = 205
+IR = 235
+IR = 1267
+IR = 3068
+IR = 4095
+
+<img src="./img/image-20261123084125117.png" alt="image-20261123084125117" style="zoom:50%;" />
+
 ## Introduction
 
 In this lab, we will learn how to configure and use ‘USART(Universal synchronous asynchronous receiver transmitter)’ of MCU. Then, we will learn how to communicate between your PC and MCU and MCU to another MCU with wired serial communication.

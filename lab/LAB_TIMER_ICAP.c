@@ -9,11 +9,7 @@ Description      : LAB - Timer Input Capture Ultrasonic Distance Sensor (HC-SR04
 
                 Measures the signal with ICAP of  PB_6 (TIM4_CH1).                   
                     IC1 = rising edge, IC2 = falling edge   (TI1 -> IC1, IC2)
-                A test PWM signal is generated on PA_6 (TIM3_CH1) 
-                   pwm_period_ms with 50% duty.
-                Connect  PA_6 --> PB_6
 
-                NOTE this measures the HIGH PULSE WIDTH, not the period
 
 /----------------------------------------------------------------*/
 #include "ecSTM32F4v2.h"
@@ -33,21 +29,25 @@ volatile uint32_t cap_prev      = 0;        // CCR of the previous rising edge
 volatile uint32_t cap_curr      = 0;        // CCR of the current rising edge
 volatile uint32_t counts        = 0;        // [pulses]
 volatile float timeInterval     = 0;        // [usec]
-volatile uint8_t  _started      = 0;   
 volatile float distance         = 0;
+
+volatile int tick_1000          = 0;
+
 
 void setup(void){
     RCC_PLL_init();
     SysTick_init();
     GPIO_init(LED_PIN,OUTPUT);
-    //USART2_init();                    
-    USART_init(USART2, PA_2, PA_3, 9600);
+    
+    USART2_init();
 
+
+    // ==========================================
+    // Input Capture Initialize
+    // ==========================================
     // PWM: Test signal of period_ms of 50% duty 
     PWM_init(PWM_PIN, pwm_period_ms);
-
     PWM_pulsewidth_us(PWM_PIN, pwm_pulsewidth_us);
-    // PWM_duty(PWM_PIN, 0.5f);
 
     // Input capture  rising edge TIn=ICn, tick = uTick usec    
     ICAP_init(ICAP_PIN, IC_RISE);
@@ -62,10 +62,14 @@ int main(void){
     printf("LAB_TIMER_ICAP : pwm period = %lu [msec], pwm pulsewidth = %lu usec\r\n", pwm_period_ms, pwm_pulsewidth_us);
 
     while(1){
-        distance = (float)timeInterval / 58.0;
-        printf("counts %lu, timeInterval = (%.2f msec), distance = (%.2f cm)\r\n", counts, timeInterval/1000, distance);        
-        led_toggle(LED_PIN);
-        delay_ms(2000);
+
+        if(msTicks - tick_1000 > 1000){
+            distance = (float)timeInterval / 58.0;
+            printf("counts %lu, timeInterval = (%.2f msec), distance = (%.2f cm)\r\n", counts, timeInterval/1000, distance);        
+            led_toggle(LED_PIN);
+
+            tick_1000 = msTicks;
+        }
     }
 }
 
@@ -80,6 +84,9 @@ void TIM4_IRQHandler(void){
     // Rising edge captured on IC1
     if(is_CCIF(TIM4, IC_1)){                    // IC1 : rising edge, SAME pin (TI1)
         cap_prev = ICAP_read(ICAP_PIN, IC_1);
+
+        ovf_cnt = 0;
+
         clear_CCIF(TIM4,IC_1);                                
     }
     // Falling edge captured on IC2

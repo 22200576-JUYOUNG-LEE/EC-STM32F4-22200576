@@ -22,11 +22,9 @@ Description      : EC Test 1 (2026) Programming Test
 //==================================================================
 // User GPIO Pin definitions
 //==================================================================
-// YOUR CODE GOES HERE
-// YOUR CODE GOES HERE
 
 // Stepper ( A, B, AN, BN )
-PinName_t   pinStepper[4]         = {PC_5, PC_6, PC_7, PC_8};
+PinName_t pinStepper[4]         = {PC_5, PC_6, PC_7, PC_8};
 
 // FND segments
 PinName_t pinFND[8]          = {PB_0, PB_1, PB_2, PB_3, PB_4, PB_5, PB_6, PB_7};

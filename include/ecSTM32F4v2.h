@@ -33,6 +33,7 @@ Description      : STM32 F411 Library
 #include "ecADC2.h"
 #include "ecDHT11.h"
 #include "ecI2C2.h"
+#include "JK.h"
 
 
 #define BUTTON_PIN              PC_13
@@ -45,19 +46,14 @@ Description      : STM32 F411 Library
 
 #define PHOTO_PIN_JK            PA_0
 
-
 #define EXTI_NUM_STATE          10
 #define EXTI_TIME_PREIOD        1000        // [ms]
-
-#define STEPPER_SW1             P
 
 
 
 
 static inline void MCU_JK_init(void){
-    PinName_t pinFND[8]          = {PB_0, PB_1, PB_2, PB_3, PB_4, PB_5, PB_6, PB_7};
-    PinName_t selectFND[4]       = {PA_10, PA_11, PC_4, PC_3};
-    
+
     // CLOCK PLL 84MHz
     RCC_PLL_init();
 
@@ -65,21 +61,18 @@ static inline void MCU_JK_init(void){
     SysTick_init();  
 
     // UART
-    USART1_init();
     USART2_init();
     
     // Switch1 = PD_2, Switch2 = PA_4
     GPIO_init(SW1_PIN_JK, INPUT);
     GPIO_pupd(SW1_PIN_JK, PULL_UP);    
+    EXTI_init(SW1_PIN_JK, FALL, 10);
 
     GPIO_init(SW2_PIN_JK, INPUT);
     GPIO_pupd(SW2_PIN_JK, PULL_UP);
+    EXTI_init(SW2_PIN_JK, FALL, 10);
 
-    // LED PB_12
-    GPIO_init   (LED_PIN_JK, OUTPUT);   
-    GPIO_pupd   (LED_PIN_JK, PULL_DOWN);
-    GPIO_otype  (LED_PIN_JK, PUSH_PULL);
-    GPIO_ospeed (LED_PIN_JK, SPEED_MEDIUM); 
+    JK_LED_init();
 
     // photo sensor
     // initialize the pushbutton pin as an input:
@@ -87,12 +80,8 @@ static inline void MCU_JK_init(void){
 	GPIO_pupd(PHOTO_PIN_JK, PULL_UP);
 
     // Segment init
-    FND_display_init(pinFND);
-    FND_select_init(selectFND);
-
-    // Initialize EXTI SW
-    EXTI_init(SW2_PIN_JK, FALL, 10);
-    EXTI_init(SW1_PIN_JK, FALL, 10);
+    FND_display_init(JK_pinFND);
+    FND_select_init(JK_selectFND);
 
     
 }
@@ -120,15 +109,7 @@ static inline void MCU_init(void){
     GPIO_otype  (LED_PIN, PUSH_PULL);
     GPIO_ospeed (LED_PIN, SPEED_MEDIUM); 
 
-    
 
-    // TIMx Default Initialization
-    // ...
-    // PWM Default Initialization
-    // ...        
-    // USART Default Initialization
-    // ...
-    // Others
 }
 
 #endif

@@ -37,7 +37,7 @@ typedef struct {
 // input index = X*2 + Y  →  (0,F)=0, (0,T)=1, (1,F)=2, (1,T)=3
 State_t FSM[3] = {
     //   next              vel             led
-    { {S0,S0,S1,S0}, {  0,0, 50,0}, {LOW,L_BLINK,L_ON, L_BLINK} },  // S0
+    { {S0,S0,S1,S0}, {  0,0, 50,0}, {LOW,  L_BLINK,L_ON, L_BLINK} },  // S0
     { {S1,S1,S2,S1}, { 50,0,100,0}, {L_ON, L_BLINK,L_ON, L_BLINK} },  // S1
     { {S2,S2,S0,S2}, {100,0,  0,0}, {L_ON, L_BLINK,L_OFF,L_BLINK} },  // S2
 };

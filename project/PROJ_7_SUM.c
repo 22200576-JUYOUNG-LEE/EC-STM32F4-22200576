@@ -230,7 +230,6 @@ void command(char c){
     else if(c == 'M'){mode = MANUAL; send("mode manual\r\n");}
     else if(c>='0' && c<='9'){
         duty_man = (float)(c - '0') / 10.0f;
-        PWM_duty(PIN_LED, duty_man);
         sprintf(buf,"LED %d%%\r\n",(c - '0') * 10);
         send(buf);
     }
